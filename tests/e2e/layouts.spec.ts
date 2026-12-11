@@ -98,8 +98,9 @@ test.describe('layouts', () => {
   test('layout presets are live thumbnails; picking the one in use starts it over', async ({ page }) => {
     await openEditor(page);
     const group = page.getByRole('group', { name: 'Arrangement' });
-    // Each preset draws the canvas in its arrangement (a JPEG of the canvas's shape).
-    await expect.poll(() => group.locator('img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth > 0 && (e as HTMLImageElement).src.startsWith('data:image/jpeg')))).toEqual([true, true, true]);
+    // Each preset draws the canvas in its arrangement (a JPEG of the canvas's shape): four for two layouts,
+    // since Stack joined them.
+    await expect.poll(() => group.locator('img').evaluateAll((els) => els.map((e) => (e as HTMLImageElement).naturalWidth > 0 && (e as HTMLImageElement).src.startsWith('data:image/jpeg')))).toEqual([true, true, true, true]);
     // Dragged, then Columns again: back to its starting positions.
     await page.evaluate(() => { const S = window.__layoutStage!.store.getState(); S.edit((d) => { d.slots[0].cx += 50; }); S.commit(); });
     await group.getByRole('button', { name: 'Columns' }).click();
