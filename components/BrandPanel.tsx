@@ -2,7 +2,7 @@
 import { useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
-  anyOverlay, defaultOverlays, OVERLAY_FONT_IDS, OVERLAY_FONTS,
+  anyOverlay, defaultOverlays, OVERLAY_FONT_IDS, OVERLAY_FONTS, resolveFace, WEIGHT_LABELS,
   type BadgeShape, type HeadlineFill, type HeadlinePlace, type OverlayAlign, type OverlayCorner, type OverlayFontId, type WatermarkPlace,
 } from '@/lib/overlays';
 import { useEditor } from '@/lib/store';
@@ -53,6 +53,8 @@ export default function BrandPanel() {
   const { setOverlay, editOverlay, setWatermarkLogo, hideOverlays, commit, saveBrandKit, applyBrandKit } = useEditor.getState();
   const logoRef = useRef<HTMLInputElement>(null);
   const { headline: h, badge: b, watermark: w } = overlays;
+  // The face the headline is drawn with: the font's nearest weight to the one wanted.
+  const hFace = resolveFace(h.font, h.weight, h.italic);
 
   return (
     <section className="group" aria-label="Text and logo">
@@ -93,6 +95,27 @@ export default function BrandPanel() {
                 ))}
               </select>
             </div>
+            {OVERLAY_FONTS[h.font].weights.length > 1 && (
+              <div className="row">
+                <label htmlFor="hlWeight">Weight</label>
+                <select
+                  id="hlWeight"
+                  className="select"
+                  value={hFace.weight}
+                  onChange={(e) => setOverlay('headline', { weight: Number(e.target.value) })}
+                >
+                  {OVERLAY_FONTS[h.font].weights.map((w) => (
+                    <option key={w} value={w}>{WEIGHT_LABELS[w] ?? w}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {OVERLAY_FONTS[h.font].italics.includes(hFace.weight) && (
+              <label className="brand-toggle">
+                <input id="hlItalic" type="checkbox" checked={h.italic} onChange={(e) => setOverlay('headline', { italic: e.target.checked })} />
+                <span>Italic</span>
+              </label>
+            )}
             <Seg label="Place" options={PLACES} value={h.place} onPick={(place) => setOverlay('headline', { place })} />
             <Seg label="Align" options={ALIGNS} value={h.align} onPick={(align) => setOverlay('headline', { align })} />
             <Seg label="Backdrop" options={FILLS} value={h.fill} onPick={(fill) => setOverlay('headline', { fill })} />

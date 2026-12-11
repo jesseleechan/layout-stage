@@ -32,7 +32,8 @@ npx playwright install chromium          # once per machine, for URL capture and
 - `lib/render/` units/geometry, background (incl. texture), shot, export — shared by preview and export
 - `lib/images.ts` image blobs in IndexedDB + object URLs + stored thumbnails (`useThumbUrl`); images
   are downscaled at ingest by the budget in `lib/image-sizing.ts`; `lib/persist.ts` autosave + saved styles
-- `lib/overlays.ts` headline / badge / watermark model, fonts and sanitizer; `lib/render/overlay-layout.ts`
+- `lib/overlays.ts` headline / badge / watermark model, fonts (`OVERLAY_FONTS`: a new one is an entry
+  there plus its files and license in `public/fonts/<dir>/`) and sanitizer; `lib/render/overlay-layout.ts`
   (pure, scale-free text layout), `lib/render/overlays.ts` (`drawOverlays`, the one drawing function for
   the preview's overlay canvas and the export), `lib/render/overlay-fonts.ts` (FontFace loading, measure)
 - `lib/arrange.ts` (starting positions, the layout presets: `showcase` Scroll / Columns / Editorial, whole
