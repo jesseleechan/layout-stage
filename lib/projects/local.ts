@@ -10,6 +10,7 @@
    copy of the list, and the last one to save it wins. */
 import { clone, type Composition } from '../model';
 import { defaultComposition } from '../arrange';
+import { brandKit, startingComposition } from '../brand-client';
 import { deleteValue, getValue, loadComposition, readValue, sanitizeComposition, saveComposition, setValue } from '../persist';
 import { newProjectId, referencedImageIds, untitledName, type LocalProject } from './model';
 
@@ -85,11 +86,13 @@ export function switchOpenProject(id: string, show: () => void): Promise<boolean
 }
 
 let defaultJson = '';
-/** Whether a canvas is still the one a new project starts with. */
+/** Whether a canvas is still the one a new project starts with (the default one, or that with the
+ *  brand kit on it). */
 export function isDefaultDoc(doc: Composition | null): boolean {
   if (!doc) return true;
   defaultJson ||= JSON.stringify(sanitizeComposition(defaultComposition()));
-  return JSON.stringify(sanitizeComposition(doc)) === defaultJson;
+  const json = JSON.stringify(sanitizeComposition(doc));
+  return json === defaultJson || (!!brandKit() && json === JSON.stringify(sanitizeComposition(startingComposition())));
 }
 
 export const findLocal = (id: string): LocalProject | undefined => state?.items.find((p) => p.id === id);

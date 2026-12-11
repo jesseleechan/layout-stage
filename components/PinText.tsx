@@ -2,7 +2,7 @@
 /* Pin text in the export sheet: title, description, alt text and destination link, suggested from the
    canvas (lib/pin-text.ts) and ready to copy. Typing keeps the text with the canvas (one undo step per
    pause, and one when the field loses focus); "Reset to suggestion" goes back to the template. */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEditor } from '@/lib/store';
 import { copyAllText, PIN_FIELDS, PIN_LABELS, PIN_LIMITS, pinTextOf, type PinField } from '@/lib/pin-text';
 import './pin-text.css';
@@ -56,6 +56,33 @@ function copyText(text: string, done: string, notify: (msg: string) => void, fie
   }
 }
 
+/** The product page the pins open: typed once per project; the link below follows it. */
+function ProductField({ notify }: { notify: (msg: string) => void }) {
+  const product = useEditor((s) => s.doc.product ?? '');
+  const [text, setText] = useState(product);
+  useEffect(() => setText(product), [product]);
+  const save = () => {
+    if (text.trim() === product) return;
+    if (!st().setProduct(text)) {
+      notify('That isn’t a web address. Paste the product page’s link.');
+      setText(product);
+    }
+  };
+  return (
+    <div className="pin-field">
+      <label htmlFor="pin-product">Product page</label>
+      <input
+        id="pin-product" className="pin-input" type="url" inputMode="url" spellCheck={false} value={text} maxLength={2048}
+        placeholder="https://yourshop.com/products/template-name"
+        onChange={(e) => setText(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+      />
+      <p className="fine">{product ? 'The destination link is this page, tagged so your shop’s analytics show which pins sell.' : 'Where this pin sends people. Without it the pin has no link: captured pages are demos.'}</p>
+    </div>
+  );
+}
+
 export default function PinTextSection({ notify }: { notify: (msg: string) => void }) {
   // As a string, so the section only re-renders when the text changes (the store clones `doc` on every edit).
   const key = useEditor((s) => JSON.stringify(pinTextOf(s.doc)));
@@ -78,6 +105,7 @@ export default function PinTextSection({ notify }: { notify: (msg: string) => vo
         </button>
       </div>
       <p className="fine">Suggested from your canvas. Your edits are kept with it.</p>
+      <ProductField notify={notify} />
       {PIN_FIELDS.map((f) => {
         const id = `pin-${f}`;
         const label = PIN_LABELS[f];

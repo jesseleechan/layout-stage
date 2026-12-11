@@ -27,8 +27,10 @@ import { anyOverlay, patchOverlay, type OverlayKey, type Overlays } from './over
 import { setCropOf, setHeight as setSlotHeight } from './crop';
 import { addCallout } from './callout';
 import { addMedia, keepShownInMedia, MAX_MEDIA, mediaOf, putImage, removeMedia, replaceMedia, slotFor } from './media';
-import { PIN_LIMITS, type PinField } from './pin-text';
+import { cleanProductUrl, PIN_LIMITS, type PinField } from './pin-text';
 import { captureOn } from './capture/switch';
+import { applyKit } from './brand';
+import { brandImageIds, brandKit, loadBrand, saveBrand, startingComposition } from './brand-client';
 
 export interface Toast {
   id: number;
@@ -201,12 +203,19 @@ export interface EditorState {
   setOverlay<K extends OverlayKey>(key: K, patch: Partial<Overlays[K]>): void;
   /** Stores a logo and makes it the watermark: one step once it has loaded. */
   setWatermarkLogo(file: File): Promise<void>;
+  /** Makes this canvas's Text & logo settings the brand kit every new project starts with. */
+  saveBrandKit(): Promise<void>;
+  /** Discrete: puts the brand kit on this canvas (its headline words stay). One undo step. */
+  applyBrandKit(): void;
 
   /* --- pin text (lib/pin-text.ts) --- */
   /** Live: typing in a pin text field keeps the text with the canvas. Commit on pause / blur. */
   editPinText(field: PinField, value: string): void;
   /** Discrete: the field follows its suggestion again. One undo step. */
   resetPinText(field: PinField): void;
+  /** Discrete: the product page the canvas's pins open ('' clears it). One undo step. Returns false
+   *  when the text isn't a web address (nothing changes). */
+  setProduct(url: string): boolean;
 
   /* --- projects (lib/projects) --- */
   /** Shows another project's canvas with a fresh undo history, like a reload. Doesn't autosave: the
@@ -365,8 +374,10 @@ export const useEditor = create<EditorState>()((set, get) => {
     async init() {
       if (initStarted) return;
       initStarted = true;
-      const [loaded, styles] = await Promise.all([openStartupProject(), loadStyles()]);
+      const [loaded, styles] = await Promise.all([openStartupProject(), loadStyles(), loadBrand()]);
       const saved = loaded.doc;
+      // A new project's first canvas carries the brand kit.
+      if (!saved && loaded.ok && brandKit()) set({ doc: startingComposition() });
       if (saved) {
         history = new History(saved);
         const sel = get().ui.selected;
@@ -388,7 +399,7 @@ export const useEditor = create<EditorState>()((set, get) => {
       if (loaded.ok) {
         if (!saved) persist();
         // Every project in this browser keeps its images (null: a canvas couldn't be read, prune nothing).
-        void localImageIds(referencedIds(get().doc)).then((keep) => keep && pruneImages(keep));
+        void localImageIds([...referencedIds(get().doc), ...brandImageIds()]).then((keep) => keep && pruneImages(keep));
       }
     },
     edit,
@@ -825,6 +836,20 @@ export const useEditor = create<EditorState>()((set, get) => {
       releaseUnused([old]);
     },
 
+    async saveBrandKit() {
+      const w = get().doc.overlays?.watermark;
+      if (w?.enabled && w.kind === 'logo' && !w.imageId) { toast('Upload a logo first, or switch the watermark to text.'); return; }
+      const r = await saveBrand(get().doc);
+      if (!r.saved) toast('Couldn’t save the brand kit in this browser.');
+      else if (r.shared) toast('Brand kit saved. New projects start with it, here and in Claude’s drafts.');
+      else toast('Brand kit saved in this browser. It couldn’t be shared with your other devices and Claude’s drafts.');
+    },
+    applyBrandKit() {
+      const kit = brandKit();
+      if (!kit) { toast('There’s no brand kit yet. Set up Text & logo, then save it as your brand kit.'); return; }
+      change((d) => applyKit(d, kit));
+    },
+
     /* --- pin text (lib/pin-text.ts) --- */
     editPinText(field, value) {
       edit((d) => { d.pin = { ...d.pin, [field]: String(value).slice(0, PIN_LIMITS[field]) }; });
@@ -836,6 +861,16 @@ export const useEditor = create<EditorState>()((set, get) => {
         delete d.pin[field];
         if (!Object.keys(d.pin).length) delete d.pin;
       });
+    },
+    setProduct(url) {
+      const clean = cleanProductUrl(url);
+      if (url.trim() && !clean) return false;
+      if ((get().doc.product ?? '') === clean) return true;
+      change((d) => {
+        if (clean) d.product = clean;
+        else delete d.product;
+      });
+      return true;
     },
 
     /* --- projects (lib/projects) --- */

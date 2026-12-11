@@ -56,7 +56,11 @@ npx playwright install chromium          # once per machine, for URL capture and
   `lib/render/palette-card.ts`, `lib/palette.ts` (site colors; Match site colors), `lib/zip.ts`
   (stored ZIP writer), `lib/video/` (scrolling video: `timing.ts`, `render.ts` drawing each frame with the
   shared renderers, `mp4.ts` a small MP4 muxer for WebCodecs H.264), `lib/pin-text.ts` (Pin text
-  suggestions)
+  suggestions; the destination link is the canvas's product page, `doc.product`, with tracking tags
+  (`productLink`), never a captured page: those are demos)
+- Brand kit: `lib/brand.ts` (pure: the Text & logo settings saved once, put on every new project),
+  `lib/brand-client.ts` (this browser's copy and `startingComposition`), `lib/projects/server/brand.ts`
+  + `app/api/brand/route.ts` (the shared copy in the project store, `brand/kit.json` and its logo)
 - Whole-site capture: `lib/capture/pages.ts` (the page list from a site's menu and sitemap, read by
   `findSitePages` in `server.ts`; route `app/api/pages/route.ts`), `captureSite` in `jobs.ts` (the pages
   into Media, one after another)
@@ -80,11 +84,13 @@ npx playwright install chromium          # once per machine, for URL capture and
   `components/ProjectsSheet.tsx`
 - `lib/mcp/` the Claude connector: `draft.ts` pure canvas building, `tools.ts` the tools on a store
   and a capture function, `auth.ts` the token check; route `app/api/mcp/route.ts`. Drafts only:
-  nothing renders on the server.
+  nothing renders on the server. Besides pages and layouts it writes words (`set_pin_text`: pin text
+  and the product page; `set_text`: headline and badge) and starts drafts with the brand kit; with no
+  fonts to measure, it leaves a headline its room with `roughMeasure`.
 - `components/` one file per panel / surface: `Editor.tsx` (the shell), `TopBar.tsx` (the three top
   clusters), `LeftPanel.tsx` (Mockup: screenshots, `MediaPanel.tsx` the gallery, frame; Canvas:
-  background; there is no Styles or Text & logo panel, and `LegacyOverlays.tsx` only lets a canvas saved
-  with overlays on turn them off; the overlay model and renderer stay for later),
+  `LooksPanel.tsx` the looks, background, and `BrandPanel.tsx` Text & logo: headline, badge, watermark
+  and the brand kit buttons; `LegacyOverlays.tsx` is unused),
   `RightPanel.tsx` (`LayoutPresets.tsx` live thumbnails drawn with `renderComposition`, then the selected
   layout), `Stage.tsx` (canvas + floating toolbar); `controls.tsx` holds the pill slider and `Tiles`
 - `proxy.ts` (Next 16's request interceptor, formerly `middleware.ts`): every request needs HTTP Basic

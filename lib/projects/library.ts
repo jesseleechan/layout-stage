@@ -10,7 +10,7 @@
    wait for a pause in editing and are at least PUSH_GAP apart; leaving a project or the tab pushes
    right away. Conflicts are decided per project (lib/projects/model.ts, planSync). */
 import { create } from 'zustand';
-import { defaultComposition } from '../arrange';
+import { startingComposition } from '../brand-client';
 import { getImageBlob, hasImage, storeImage } from '../images';
 import type { Composition } from '../model';
 import { sanitizeComposition } from '../persist';
@@ -594,7 +594,7 @@ export const useProjects = create<ProjectsState>()((set, get) => {
   };
 
   const newProject = async () => {
-    const doc = defaultComposition();
+    const doc = startingComposition();
     const item = await L.addLocalProject({ id: newProjectId(), name: untitledName(get().items.map((p) => p.name)), blank: true }, doc);
     await show(item.id, doc);
   };

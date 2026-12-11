@@ -248,4 +248,37 @@ test.describe('pin text', () => {
     await expect(page.locator('#pin-title')).toHaveValue('A calm theme for small brands');
     await expect(page.locator('#pin-title-reset')).toBeVisible();
   });
+
+  test('the product page gives the link its tracking tags; a brand kit starts the next project', async ({ page }) => {
+    await openEditor(page);
+    await page.click('#exportBtn');
+    const product = page.locator('#pin-product');
+    await product.fill('not a link');
+    await product.blur();
+    await expect(page.locator('#sheetToast')).toContainText('isn’t a web address');
+    await expect(product).toHaveValue('');
+    await product.fill('shop.example/products/rowan');
+    await product.press('Enter');
+    await expect(product).toHaveValue('https://shop.example/products/rowan');
+    await expect(page.locator('#pin-link')).toHaveValue('https://shop.example/products/rowan?utm_source=pinterest&utm_medium=social&utm_campaign=rowan&utm_content=columns-2');
+    await expect(page.locator('#pin-description')).toHaveValue(/Get it at shop\.example\./);
+    await page.click('#sheetClose');
+
+    // Text & logo saved as the brand kit: the next new project starts with it, its headline off.
+    await page.evaluate(() => {
+      const s = window.__layoutStage!.store.getState();
+      s.setOverlay('headline', { enabled: true, text: 'Only here', font: 'anton' });
+      s.setOverlay('badge', { enabled: true, text: 'Squarespace' });
+    });
+    await page.evaluate(() => window.__layoutStage!.store.getState().saveBrandKit());
+    await expect.poll(() => page.evaluate(() => window.__layoutStage!.store.getState().toast?.msg ?? '')).toContain('Brand kit saved');
+    await page.reload();
+    await page.waitForFunction(() => window.__layoutStage?.store.getState().hydrated === true, null, { timeout: 45_000 });
+    await page.click('#projectsBtn');
+    await page.getByRole('button', { name: /New project/ }).click();
+    await expect.poll(() => page.evaluate(() => {
+      const o = window.__layoutStage!.store.getState().doc.overlays!;
+      return { on: o.headline.enabled, font: o.headline.font, badge: o.badge.enabled && o.badge.text, text: o.headline.text === 'Only here' };
+    })).toEqual({ on: false, font: 'anton', badge: 'Squarespace', text: false });
+  });
 });

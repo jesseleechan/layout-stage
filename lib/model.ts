@@ -120,6 +120,8 @@ export interface Composition {
   overlays?: Overlays;
   /** Pin text the user edited (lib/pin-text.ts). Absent fields show their suggestion. */
   pin?: PinText;
+  /** The product page the pins of this canvas open (lib/pin-text.ts productLink). Absent: none. */
+  product?: string;
   /** The media gallery, oldest first (lib/media.ts). Absent: empty. */
   media?: MediaItem[];
 }

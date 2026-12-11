@@ -1,7 +1,9 @@
 /* Pin text: a title, description, alt text and destination link to paste into Pinterest (or under an
    Etsy listing's pin), suggested from what the canvas knows (site names, the canvas type, how many
-   layouts, the headline and badge, captured URLs). A field the user edits is kept with the canvas in
+   layouts, the headline and badge) and the product page the pin sells (`doc.product`): the link is
+   that page with tracking tags, never a captured page (those are demos). A field the user edits is kept with the canvas in
    `doc.pin`; a field never edited (or reset) follows the suggestion as the canvas changes. Pure. */
+import { ARRANGEMENT_NAMES, arrangementOf, presetOf } from './arrange';
 import type { Composition, PresetId, Slot } from './model';
 
 export type PinField = 'title' | 'description' | 'alt' | 'link';
@@ -62,6 +64,53 @@ export function firstCaptureUrl(doc: Pick<Composition, 'slots' | 'count'>): stri
   return '';
 }
 
+/* ---------------- the product page ---------------- */
+
+export const PRODUCT_MAX = 2048;
+
+/** A product page address as typed, made usable: trimmed, https:// added when the scheme is left
+ *  out, http(s) only. '' when it isn't an address. */
+export function cleanProductUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const t = raw.trim();
+  if (!t || t.length > PRODUCT_MAX || /\s/.test(t)) return '';
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(withScheme);
+    if ((u.protocol !== 'https:' && u.protocol !== 'http:') || !u.hostname.includes('.')) return '';
+    return u.href;
+  } catch {
+    return '';
+  }
+}
+
+const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+/** What the pin shows, for utm_content: the layout preset and how many pages ("columns-2"). */
+export function layoutTag(doc: Pick<Composition, 'count' | 'arrangement'>): string {
+  const a = presetOf(arrangementOf(doc as Composition), doc.count);
+  return slug(`${ARRANGEMENT_NAMES[a][doc.count]}-${doc.count}`);
+}
+
+/**
+ * The link a pin opens: the product page with tracking tags, so the shop's analytics can tell which
+ * pins sell: utm_source=pinterest, utm_medium=social, utm_campaign = the page's last path segment
+ * (a product handle), utm_content = the layout (layoutTag). A page that already carries a utm_source
+ * is left as it is. '' without a product page.
+ */
+export function productLink(product: string | undefined, doc: Pick<Composition, 'count' | 'arrangement'>): string {
+  const clean = cleanProductUrl(product);
+  if (!clean) return '';
+  const u = new URL(clean);
+  if (u.searchParams.has('utm_source')) return u.href;
+  const handle = slug(decodeURIComponent(u.pathname.split('/').filter(Boolean).pop() ?? '')) || slug(u.hostname.replace(/^www\./i, ''));
+  u.searchParams.set('utm_source', 'pinterest');
+  u.searchParams.set('utm_medium', 'social');
+  u.searchParams.set('utm_campaign', handle);
+  u.searchParams.set('utm_content', layoutTag(doc));
+  return u.href;
+}
+
 const isEtsy = (p: PresetId) => p === 'etsy43' || p === 'etsy11';
 
 /** "on desktop and mobile" when one site is shown at desktop and at phone width (captures). */
@@ -85,13 +134,15 @@ export function trimTo(text: string, max: number): string {
 }
 
 /** Suggested text for every field. */
-export function suggestPinText(doc: Pick<Composition, 'preset' | 'slots' | 'count' | 'overlays' | 'background'>): PinValues {
+export function suggestPinText(doc: Pick<Composition, 'preset' | 'slots' | 'count' | 'overlays' | 'background' | 'arrangement' | 'product'>): PinValues {
   const names = siteNames(doc);
   const n = doc.count;
   const etsy = isEtsy(doc.preset);
   const noun = etsy ? 'website template' : 'website design';
   const devices = devicesPhrase(doc);
-  const link = firstCaptureUrl(doc);
+  // The pin opens the product page. Without one there is no link: a captured page is the
+  // template's demo, which is never where a pin should send people.
+  const link = productLink(doc.product, doc);
   const host = link ? hostOf(link) : null;
   const o = doc.overlays;
   const headline = o?.headline.enabled ? oneLine(o.headline.text) : '';
@@ -110,7 +161,7 @@ export function suggestPinText(doc: Pick<Composition, 'preset' | 'slots' | 'coun
   else if (names.length) what = `${names.length} ${noun}s: ${sites}.`;
   else what = n > 1 ? `${n} ${noun}s.` : `A ${noun}.`;
   const lead = headline ? `${headline.replace(/[.!?…]*$/, '')}. ` : '';
-  const visit = host ? (one ? ` See it live at ${host}.` : ` See ${host} live.`) : '';
+  const visit = host ? ` Get it at ${host}.` : '';
   const next = etsy ? 'See the full listing on Etsy for every page and what’s included.' : 'Save this pin for your next web design project.';
   const description = `${lead}${what}${visit} ${next}`;
 
@@ -134,7 +185,7 @@ export function suggestPinText(doc: Pick<Composition, 'preset' | 'slots' | 'coun
 }
 
 /** What each field shows: the user's text where edited, else the suggestion. */
-export function pinTextOf(doc: Pick<Composition, 'preset' | 'slots' | 'count' | 'overlays' | 'background' | 'pin'>): { values: PinValues; suggested: PinValues; edited: Record<PinField, boolean> } {
+export function pinTextOf(doc: Pick<Composition, 'preset' | 'slots' | 'count' | 'overlays' | 'background' | 'arrangement' | 'product' | 'pin'>): { values: PinValues; suggested: PinValues; edited: Record<PinField, boolean> } {
   const suggested = suggestPinText(doc);
   const pin = doc.pin ?? {};
   const edited = { title: pin.title != null, description: pin.description != null, alt: pin.alt != null, link: pin.link != null };

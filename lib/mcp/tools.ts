@@ -7,12 +7,17 @@ import { parseCaptureRequest } from '../capture/options';
 import { readPng } from '../capture/png';
 import type { CaptureInput, CaptureResult } from '../capture/server';
 import { captureOn } from '../capture/switch';
-import { DEFAULT_CAPTURE, PRESETS, STYLES, type MediaItem } from '../model';
+import { DEFAULT_CAPTURE, PRESETS, STYLES, type Composition, type MediaItem } from '../model';
 import { sanitizeComposition } from '../persist';
 import { cleanName, imageFileName, imagePath, newProjectId } from '../projects/model';
 import { BadRequest, listProjects as listStoredProjects, readProject, writeProject } from '../projects/server/api';
+import { copyLogoTo, readBrand } from '../projects/server/brand';
 import type { ProjectStore } from '../projects/server/store';
-import { addPageTo, CANVASES, describe, DraftError, newDraft, setLayout as setDraftLayout, type CanvasId } from './draft';
+import { applyKit } from '../brand';
+import {
+  addPageTo, CANVASES, describe, DraftError, newDraft, setLayout as setDraftLayout, setPinText as setDraftPinText, setText as setDraftText,
+  type CanvasId, type PinTextInput, type TextInput,
+} from './draft';
 
 export interface ToolDeps {
   store: ProjectStore;
@@ -58,9 +63,34 @@ async function runGuarded(fn: () => Promise<string>): Promise<string> {
   }
 }
 
-/** Builds the six MCP tool handlers against a project store and capture function. */
+/** Builds the MCP tool handlers against a project store and capture function. */
 export function draftTools(deps: ToolDeps) {
+  /** Reads a project, changes its canvas and saves it (refused if the editor changed it meanwhile). */
+  const changeDoc = (project: string, change: (doc: Composition) => void): Promise<string> =>
+    runGuarded(async () => {
+      const file = await readProject(deps.store, project);
+      if (!file) return 'There is no project with that id.';
+      const doc = sanitizeComposition(file.doc);
+      if (!doc) return 'That project’s canvas couldn’t be read.';
+      change(doc);
+      const res = await writeProject(deps.store, project, {
+        baseRev: file.rev, name: file.name, createdAt: file.createdAt, updatedAt: deps.now(), thumbRev: file.thumbRev, images: file.images, doc,
+      });
+      if (!res.ok) return `“${file.name}” was changed in the editor just now. Run this again.`;
+      return `${describe(doc, file.name)}\n\n${seeLine(file.name)}`;
+    });
+
   return {
+    /** Pin text and the product page (lib/mcp/draft.ts setPinText). */
+    setPinText(input: { project: string } & PinTextInput): Promise<string> {
+      return changeDoc(input.project, (doc) => setDraftPinText(doc, input));
+    },
+
+    /** The headline and badge words on the image (lib/mcp/draft.ts setText). */
+    setText(input: { project: string } & TextInput): Promise<string> {
+      return changeDoc(input.project, (doc) => { setDraftText(doc, input); });
+    },
+
     listOptions(): string {
       const canvases = CANVASES.map((id) => `  ${id}: ${PRESETS[id].label} (${PRESETS[id].w}×${PRESETS[id].h})`);
       const layouts = ([1, 2, 3] as const).map(
@@ -96,19 +126,36 @@ export function draftTools(deps: ToolDeps) {
       });
     },
 
-    createProject(input: { name: string; canvas?: string; look?: string }): Promise<string> {
+    createProject(input: { name: string; canvas?: string; look?: string; productPage?: string }): Promise<string> {
       return runGuarded(async () => {
         const name = cleanName(input.name);
         if (!name) return 'A project needs a name.';
         const canvas = checkCanvas(input.canvas) ?? 'pin';
         const doc = newDraft(canvas, input.look);
+        if (input.productPage != null) setDraftPinText(doc, { productPage: input.productPage });
         const id = newProjectId();
+        // The owner's brand kit (logo, badge, text styling), as a new project gets it in the editor.
+        // A kit that can't be read never stops a draft.
+        const images: { name: string; size: number }[] = [];
+        let branded = false;
+        try {
+          const brand = await readBrand(deps.store);
+          if (brand) {
+            const logo = brand.logo ? await copyLogoTo(deps.store, id, brand) : null;
+            if (brand.logo && !logo) Object.assign(brand.kit.overlays.watermark, { enabled: false, imageId: null, imageName: '', nw: 0, nh: 0 });
+            applyKit(doc, brand.kit);
+            if (logo) images.push(logo);
+            branded = true;
+          }
+        } catch (e) {
+          console.error('[mcp] brand kit', e instanceof Error ? e.message : 'unreadable');
+        }
         const now = deps.now();
         const res = await writeProject(deps.store, id, {
-          baseRev: null, name, createdAt: now, updatedAt: now, thumbRev: null, images: [], doc,
+          baseRev: null, name, createdAt: now, updatedAt: now, thumbRev: null, images, doc,
         });
         if (!res.ok) return 'Couldn’t create the project. Try again in a moment.';
-        return `Created project “${name}” (${id}).\n${seeLine(name)}`;
+        return `Created project “${name}” (${id})${branded ? ' with the brand kit' : ''}.\n${seeLine(name)}`;
       });
     },
 
