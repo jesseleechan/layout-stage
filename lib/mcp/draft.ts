@@ -20,7 +20,7 @@ export class DraftError extends Error {}
  *  for each bundled font (per REF_PX of font size, as a Measure answers). Close enough to leave a
  *  top or bottom headline its room; the editor draws the headline itself with the real fonts. */
 export const roughMeasure: Measure = (text, font) => {
-  const per = /Anton/.test(font) ? 0.44 : /Serif/.test(font) ? 0.42 : /\b(700|800)\b/.test(font) ? 0.56 : 0.52;
+  const per = /Caslon Condensed/.test(font) ? 0.4 : /Anton/.test(font) ? 0.44 : /Serif/.test(font) ? 0.42 : /\b(700|800)\b/.test(font) ? 0.56 : 0.52;
   return text.length * per * REF_PX;
 };
 

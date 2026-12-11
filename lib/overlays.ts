@@ -4,7 +4,7 @@
    shape. Types, defaults, the bundled fonts and the sanitizer for older saves live here. */
 import type { Composition } from './model';
 
-export type OverlayFontId = 'bricolage' | 'instrument-sans' | 'instrument-serif' | 'anton';
+export type OverlayFontId = 'bricolage' | 'instrument-sans' | 'instrument-serif' | 'libre-caslon-condensed' | 'anton';
 export type OverlayCorner = 'tl' | 'tr' | 'bl' | 'br';
 export type HeadlinePlace = 'top' | 'middle' | 'bottom';
 export type OverlayAlign = 'left' | 'center' | 'right';
@@ -98,6 +98,11 @@ export const OVERLAY_FONTS: Record<OverlayFontId, OverlayFont> = {
     id: 'instrument-serif', label: 'Instrument Serif', family: 'Overlay Instrument Serif', fallback: 'Georgia, "Times New Roman", serif',
     weights: [400], italics: [400], cap: 0.73, dir: 'instrument-serif', file: 'instrument-serif',
   },
+  // The full fonts as their project ships them (not a Latin subset); the files keep the naming pattern.
+  'libre-caslon-condensed': {
+    id: 'libre-caslon-condensed', label: 'Libre Caslon Condensed', family: 'Overlay Libre Caslon Condensed', fallback: 'Georgia, "Times New Roman", serif',
+    weights: [400, 500, 600, 700], italics: [400, 500, 600, 700], cap: 0.76, dir: 'libre-caslon-condensed', file: 'libre-caslon-condensed',
+  },
   anton: {
     id: 'anton', label: 'Anton', family: 'Overlay Anton', fallback: 'Impact, "Arial Narrow", sans-serif',
     weights: [400], italics: [], cap: 0.86, dir: 'anton', file: 'anton',
@@ -105,7 +110,7 @@ export const OVERLAY_FONTS: Record<OverlayFontId, OverlayFont> = {
 };
 export const OVERLAY_FONT_IDS = Object.keys(OVERLAY_FONTS) as OverlayFontId[];
 
-export const WEIGHT_LABELS: Record<number, string> = { 400: 'Regular', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold' };
+export const WEIGHT_LABELS: Record<number, string> = { 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold' };
 
 /** One face to load and draw with. */
 export interface OverlayFace {

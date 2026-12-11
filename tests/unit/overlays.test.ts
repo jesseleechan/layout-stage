@@ -4,7 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import { defaultComposition } from '@/lib/arrange';
 import { clone, PRESETS, type Composition, type PresetId } from '@/lib/model';
-import { defaultOverlays, fontCss, resolveFace, sanitizeOverlays, type Overlays } from '@/lib/overlays';
+import { existsSync } from 'node:fs';
+import { allFaces, defaultOverlays, faceFile, fontCss, resolveFace, sanitizeOverlays, type Overlays } from '@/lib/overlays';
 import { sanitizeComposition } from '@/lib/persist';
 import { balance, fitText, layoutOverlays, LINE, overlayArea, REF_PX, splitLines, type Measure } from '@/lib/render/overlay-layout';
 import { drawOverlays } from '@/lib/render/overlays';
@@ -61,10 +62,16 @@ describe('overlay model', () => {
     expect(logo).toMatchObject({ imageId: 'img_1', imageName: 'logo.png', nw: 480, nh: 160 });
   });
 
+  it('every bundled face has its font file', () => {
+    for (const face of allFaces()) expect(existsSync(`public${faceFile(face)}`), faceFile(face)).toBe(true);
+  });
+
   it('draws with the nearest bundled weight, italic only where the font has one', () => {
     expect(resolveFace('bricolage', 700)).toEqual({ font: 'bricolage', weight: 800, style: 'normal' });
     expect(resolveFace('instrument-sans', 800)).toEqual({ font: 'instrument-sans', weight: 700, style: 'normal' });
     expect(resolveFace('anton', 800, true)).toEqual({ font: 'anton', weight: 400, style: 'normal' });
+    expect(resolveFace('libre-caslon-condensed', 800, true)).toEqual({ font: 'libre-caslon-condensed', weight: 700, style: 'italic' });
+    expect(faceFile(resolveFace('libre-caslon-condensed', 500))).toBe('/fonts/libre-caslon-condensed/libre-caslon-condensed-latin-500-normal.woff2');
     expect(resolveFace('instrument-serif', 800, true)).toEqual({ font: 'instrument-serif', weight: 400, style: 'italic' });
     expect(fontCss(resolveFace('instrument-serif', 400, true), 84.123456)).toBe('italic 400 84.123px "Overlay Instrument Serif", Georgia, "Times New Roman", serif');
   });
