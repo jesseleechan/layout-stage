@@ -6,7 +6,7 @@ import { cleanSelectors } from './capture/selectors';
 import { sanitizePlacements } from './canvas-size';
 import { keepShownInMedia, sanitizeMedia } from './media';
 import { sanitizeOverlays } from './overlays';
-import { sanitizePinText } from './pin-text';
+import { cleanProductUrl, sanitizePinText } from './pin-text';
 
 const LEGACY_STYLES_KEY = 'layoutStage.styles.v1'; // the prototype kept saved styles in localStorage
 const K_DOC = 'composition';
@@ -89,6 +89,9 @@ function sanitize(raw: unknown): Composition | null {
     media: sanitizeMedia(r.media),
   } as Composition;
   if (!out.pin) delete out.pin;
+  const product = cleanProductUrl(r.product);
+  if (product) out.product = product;
+  else delete out.product;
   if (!out.placements) delete out.placements;
   // A layout without a usable source (a hand-edited or damaged save) counts as an uploaded file.
   for (const s of out.slots) {

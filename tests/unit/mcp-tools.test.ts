@@ -158,4 +158,86 @@ describe('mcp tools', () => {
     expect(doc.count).toBe(3);
     expect(doc.arrangement).toBe('grid');
   });
+
+  it('writes pin text and the product page; the link follows the page', async () => {
+    const tools = makeTools();
+    await tools.createProject({ name: 'Words', productPage: 'shop.example/products/rowan' });
+    const [p] = await listProjects(store);
+
+    const out = await tools.setPinText({ project: p.id, title: 'Rowan, a template for coaches', description: 'A calm site.\nSecond line.', alt: 'Two pages.' });
+    expect(out).toContain('Rowan, a template for coaches');
+    expect(out).toContain('utm_source=pinterest');
+    expect(out).toContain('Alt text: Two pages.');
+    expect(out.length).toBeLessThan(4000);
+
+    let doc = sanitizeComposition((await readProject(store, p.id))!.doc)!;
+    expect(doc.product).toBe('https://shop.example/products/rowan');
+    expect(doc.pin).toEqual({ title: 'Rowan, a template for coaches', description: 'A calm site.\nSecond line.', alt: 'Two pages.' });
+
+    // An empty string goes back to the suggestion; over the limit is refused and nothing is saved.
+    await tools.setPinText({ project: p.id, alt: '' });
+    const before = (await readProject(store, p.id))!.rev;
+    expect(await tools.setPinText({ project: p.id, title: 'x'.repeat(101) })).toContain('Pinterest allows 100');
+    expect(await tools.setPinText({ project: p.id, productPage: 'not a link' })).toContain('web address');
+    const file = await readProject(store, p.id);
+    expect(file!.rev).toBe(before);
+    doc = sanitizeComposition(file!.doc)!;
+    expect(doc.pin).toEqual({ title: 'Rowan, a template for coaches', description: 'A calm site.\nSecond line.' });
+  });
+
+  it('sets the headline and badge words, leaving the pages room under a top headline', async () => {
+    const tools = makeTools();
+    await tools.createProject({ name: 'Headline' });
+    const [p] = await listProjects(store);
+    const top = (d: NonNullable<ReturnType<typeof sanitizeComposition>>) => Math.min(...d.slots.slice(0, d.count).map((s) => s.cy));
+    const start = sanitizeComposition((await readProject(store, p.id))!.doc)!;
+
+    const out = await tools.setText({ project: p.id, headline: 'A calm site for\ncoaches', badge: 'Squarespace' });
+    expect(out).toContain('Headline: “A calm site for coaches” (top)');
+    expect(out).toContain('Badge: “Squarespace”');
+    const doc = sanitizeComposition((await readProject(store, p.id))!.doc)!;
+    expect(doc.overlays!.headline).toMatchObject({ enabled: true, text: 'A calm site for\ncoaches' });
+    expect(doc.overlays!.badge).toMatchObject({ enabled: true, text: 'Squarespace' });
+    expect(top(doc)).toBeGreaterThan(top(start));
+
+    expect(await tools.setText({ project: p.id, headline: 'a\nb\nc' })).toContain('one or two lines');
+    expect(await tools.setText({ project: p.id, badge: 'x'.repeat(25) })).toContain('24');
+    await tools.setText({ project: p.id, headline: '', badge: '' });
+    const off = sanitizeComposition((await readProject(store, p.id))!.doc)!;
+    expect(off.overlays!.headline.enabled).toBe(false);
+    expect(off.overlays!.badge.enabled).toBe(false);
+    expect(top(off)).toBe(top(start));
+  });
+
+  it('starts a draft with the brand kit and its logo', async () => {
+    const kitDoc = sanitizeComposition((await import('@/lib/arrange')).defaultComposition())!;
+    const o = kitDoc.overlays!;
+    Object.assign(o.headline, { enabled: true, text: 'Kit canvas words', font: 'anton', color: '#aa3300' });
+    Object.assign(o.badge, { enabled: true, text: 'Squarespace' });
+    Object.assign(o.watermark, { enabled: true, kind: 'logo', imageId: 'img_logo-0001', imageName: 'logo.png', nw: 1, nh: 1 });
+    const { kitOf } = await import('@/lib/brand');
+    const { readBrand, writeBrand } = await import('@/lib/projects/server/brand');
+    await writeBrand(store, kitOf(kitDoc, 1), { type: 'image/png', data: TINY_PNG });
+    expect((await readBrand(store))!.logo).toEqual({ name: 'img_logo-0001.png', size: TINY_PNG.byteLength });
+
+    const tools = makeTools();
+    expect(await tools.createProject({ name: 'Branded' })).toContain('with the brand kit');
+    const [p] = await listProjects(store);
+    const file = await readProject(store, p.id);
+    const doc = sanitizeComposition(file!.doc)!;
+    expect(doc.overlays!.headline).toMatchObject({ enabled: false, font: 'anton', color: '#aa3300' });
+    expect(doc.overlays!.headline.text).not.toBe('Kit canvas words');
+    expect(doc.overlays!.badge).toMatchObject({ enabled: true, text: 'Squarespace' });
+    expect(doc.overlays!.watermark.imageId).toBe('img_logo-0001');
+    expect(file!.images).toEqual([{ name: 'img_logo-0001.png', size: TINY_PNG.byteLength }]);
+    expect(await store.list(`projects/${p.id}/images/`)).toHaveLength(1);
+
+    // The headline words come later and keep the kit's styling.
+    await tools.setText({ project: p.id, headline: 'For coaches' });
+    const after = sanitizeComposition((await readProject(store, p.id))!.doc)!;
+    expect(after.overlays!.headline).toMatchObject({ enabled: true, text: 'For coaches', font: 'anton' });
+    // A page added later keeps the logo in the project's images.
+    await tools.addPage({ project: p.id, url: 'https://example.com' });
+    expect((await readProject(store, p.id))!.images).toHaveLength(2);
+  });
 });

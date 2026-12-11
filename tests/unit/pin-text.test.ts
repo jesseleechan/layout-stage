@@ -5,7 +5,7 @@ import { defaultComposition } from '@/lib/arrange';
 import { clone, DEFAULT_CAPTURE, type Composition, type Slot } from '@/lib/model';
 import { sanitizeComposition } from '@/lib/persist';
 import {
-  copyAllText, firstCaptureUrl, joinNames, PIN_LIMITS, PIN_TEXT_FILE, pinTextFile, pinTextOf, sanitizePinText, siteName, siteNames, suggestPinText, trimTo,
+  cleanProductUrl, copyAllText, firstCaptureUrl, layoutTag, joinNames, PIN_LIMITS, PIN_TEXT_FILE, pinTextFile, pinTextOf, productLink, sanitizePinText, siteName, siteNames, suggestPinText, trimTo,
 } from '@/lib/pin-text';
 
 const url = (u: string, width: 1440 | 390 = 1440): Slot['source'] => ({ kind: 'url', url: u, capturedAt: '2026-01-01T00:00:00Z', options: { ...DEFAULT_CAPTURE, width } });
@@ -35,7 +35,7 @@ describe('site names', () => {
     expect(joinNames(['A', 'B', 'C'])).toBe('A, B and C');
   });
 
-  it('the destination link is the first captured URL, else empty', () => {
+  it('the first captured URL, else empty', () => {
     expect(firstCaptureUrl(doc())).toBe('');
     const d = doc((d) => { d.slots[1].source = url('https://northbeam.studio/'); d.slots[2].source = url('https://hidden.example/'); });
     expect(firstCaptureUrl(d)).toBe('https://northbeam.studio/');
@@ -52,16 +52,16 @@ describe('suggestions', () => {
     });
   });
 
-  it('one captured site on desktop and phone, with its link', () => {
+  it('one captured site on desktop and phone: the demo is never the link', () => {
     const d = doc((d) => {
       d.slots[0].source = url('https://www.juniper.co/');
       d.slots[1].source = url('https://www.juniper.co/', 390);
     });
     const s = suggestPinText(d);
     expect(s.title).toBe('juniper.co — website design on desktop and mobile');
-    expect(s.description).toBe('The juniper.co website design on desktop and mobile. See it live at juniper.co. Save this pin for your next web design project.');
+    expect(s.description).toBe('The juniper.co website design on desktop and mobile. Save this pin for your next web design project.');
     expect(s.alt).toBe('Pinterest pin showing screenshots of the juniper.co website on desktop and mobile in frames on a soft color background.');
-    expect(s.link).toBe('https://www.juniper.co/');
+    expect(s.link).toBe('');
   });
 
   it('an Etsy listing talks about templates and the listing', () => {
@@ -175,5 +175,37 @@ describe('pinTextFile', () => {
 
   it('names the text file pin-text.txt', () => {
     expect(PIN_TEXT_FILE).toBe('pin-text.txt');
+  });
+});
+
+describe('the product page', () => {
+  it('cleans what was typed: https added, http(s) only, one address', () => {
+    expect(cleanProductUrl(' shop.example/products/rowan ')).toBe('https://shop.example/products/rowan');
+    expect(cleanProductUrl('http://shop.example/a')).toBe('http://shop.example/a');
+    for (const bad of ['', 'rowan', 'javascript:alert(1)', 'ftp://shop.example/a', 'two words.com', 42, null]) expect(cleanProductUrl(bad)).toBe('');
+  });
+
+  it('the link is the product page with tracking tags: the handle and the layout', () => {
+    const d = doc((d) => { d.product = 'https://shop.example/products/rowan'; d.slots[0].source = url('https://demo.example/'); });
+    expect(layoutTag(d)).toBe('columns-2');
+    const s = suggestPinText(d);
+    expect(s.link).toBe('https://shop.example/products/rowan?utm_source=pinterest&utm_medium=social&utm_campaign=rowan&utm_content=columns-2');
+    expect(s.description).toContain('Get it at shop.example.');
+    expect(s.description).not.toContain('demo.example.');
+    expect(s.link).not.toContain('demo.example');
+  });
+
+  it('keeps a page that already carries tags, and gives nothing without a page', () => {
+    const tagged = 'https://shop.example/products/rowan?utm_source=newsletter';
+    expect(productLink(tagged, doc())).toBe(tagged);
+    expect(productLink(undefined, doc())).toBe('');
+    expect(productLink('nope', doc())).toBe('');
+  });
+
+  it('an edited link wins; the page survives a save and a bad one is dropped', () => {
+    const d = doc((d) => { d.product = 'https://shop.example/products/rowan'; d.pin = { link: 'https://other.example/' }; });
+    expect(pinTextOf(d).values.link).toBe('https://other.example/');
+    expect(sanitizeComposition(clone(d))!.product).toBe('https://shop.example/products/rowan');
+    expect(sanitizeComposition({ ...clone(d), product: 'javascript:1' })!.product).toBeUndefined();
   });
 });

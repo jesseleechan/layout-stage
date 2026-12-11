@@ -50,7 +50,7 @@ export default function BrandPanel() {
       hasAny: anyOverlay(s.doc),
     })),
   );
-  const { setOverlay, editOverlay, setWatermarkLogo, hideOverlays, commit } = useEditor.getState();
+  const { setOverlay, editOverlay, setWatermarkLogo, hideOverlays, commit, saveBrandKit, applyBrandKit } = useEditor.getState();
   const logoRef = useRef<HTMLInputElement>(null);
   const { headline: h, badge: b, watermark: w } = overlays;
 
@@ -195,6 +195,17 @@ export default function BrandPanel() {
             />
           </div>
         )}
+      </div>
+      <div className="brand-block">
+        <p className="fine">Your brand kit is the logo, badge and text styling every new project starts with, here and in drafts Claude makes.</p>
+        <div className="row">
+          <button className="btn sm" id="brandSaveBtn" type="button" onClick={() => void saveBrandKit()}>
+            Save as brand kit
+          </button>
+          <button className="btn sm" id="brandApplyBtn" type="button" onClick={applyBrandKit}>
+            Use brand kit
+          </button>
+        </div>
       </div>
     </section>
   );
